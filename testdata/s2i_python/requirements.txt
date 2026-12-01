@@ -1,2 +1,4 @@
-Django==6.1.2
-pytest==9.1.1
+Django==5.1.6; python_version >= "3.10"
+Django==3.2.24; python_version < "3.10"
+pytest==8.3.3; python_version >= "3.8"
+pytest==6.2.4; python_version < "3.8"
