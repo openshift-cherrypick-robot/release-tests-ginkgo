@@ -216,6 +216,23 @@ func (oc *OC) UpdateTektonConfigParam(paramName, value string) {
 	oc.UpdateTektonConfig(patchData)
 }
 
+// PatchNamespaceSync sets the typed NamespaceSync flags that replaced
+// spec.params createRbacResource and createCABundleConfigMaps.
+// rbacEnabled=false maps to createRbacResource=false: pipeline SA, SCC
+// RoleBinding, and edit RoleBinding are all disabled.
+func (oc *OC) PatchNamespaceSync(rbacEnabled, caBundles bool) {
+	patchData := fmt.Sprintf(
+		`{"spec":{"platforms":{"openshift":{"namespaceSync":{`+
+			`"createPipelineSA":%t,`+
+			`"createSCCRoleBinding":%t,`+
+			`"createEditRoleBinding":%t,`+
+			`"createCABundles":%t}}}}}`,
+		rbacEnabled, rbacEnabled, rbacEnabled, caBundles,
+	)
+	log.Printf("Patching TektonConfig namespaceSync rbacEnabled=%t createCABundles=%t\n", rbacEnabled, caBundles)
+	oc.UpdateTektonConfig(patchData)
+}
+
 // UpdatePrunerConfig patches spec.pruner with the given schedule, resources, and optional keep/keep-since.
 func (oc *OC) UpdatePrunerConfig(keep, schedule, resources, keepSince string, withKeep, withKeepSince bool) {
 	patch := buildPrunerPatch(keep, schedule, resources, keepSince, withKeep, withKeepSince)
