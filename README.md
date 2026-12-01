@@ -228,7 +228,7 @@ LABEL_FILTER='triggers && sanity' ./scripts/run-tests.sh
 
 ## Test Case ID Mapping
 
-All tests are mapped to PIPELINES test case IDs for Polarion integration. See `tc_spec_map.json` for the complete mapping of all 44 test cases to their corresponding test files.
+All tests are mapped to PIPELINES test case IDs for Polarion integration. See `tc_spec_map.json` for the complete mapping of all 45 test cases to their corresponding test files.
 
 ### Assigning TC IDs to New Tests
 
