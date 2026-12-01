@@ -191,8 +191,8 @@ var _ = Describe("Pipelines-in-Pipelines execution and parent-child behavior: PI
 			Expect(child.Status.StartTime.Time.Before(main.Status.CompletionTime.Time)).To(BeFalse())
 		}},
 	} {
-		Describe(tc.id, func() {
-			It(tc.description, SpecTimeout(12*time.Minute), func(ctx SpecContext) {
+		Describe("Scenario: "+tc.fixture, func() {
+			It(tc.description+": "+tc.id, SpecTimeout(12*time.Minute), func(ctx SpecContext) {
 				bounded, cancel := context.WithTimeout(ctx, 10*time.Minute)
 				defer cancel()
 				parent := runNestedPipeline(bounded, "testdata/pipelines-in-pipelines/positive/"+tc.fixture+".yaml")

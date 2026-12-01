@@ -57,8 +57,8 @@ var _ = Describe("Pipelines-in-Pipelines failure handling and cleanup: PIPELINES
 			Expect(child.Status.GetCondition(apis.ConditionSucceeded).Message).To(ContainSubstring(`workspace with name "required-data"`))
 		}},
 	} {
-		Describe(tc.id, func() {
-			It(tc.description, SpecTimeout(12*time.Minute), func(ctx SpecContext) {
+		Describe("Scenario: "+tc.fixture, func() {
+			It(tc.description+": "+tc.id, SpecTimeout(12*time.Minute), func(ctx SpecContext) {
 				bounded, cancel := context.WithTimeout(ctx, 10*time.Minute)
 				defer cancel()
 				parent := runNestedPipeline(bounded, "testdata/pipelines-in-pipelines/negative/"+tc.fixture+".yaml")
@@ -76,8 +76,8 @@ var _ = Describe("Pipelines-in-Pipelines failure handling and cleanup: PIPELINES
 		{"PIPELINES-45-TC05", "parent-main-finally", "runs child-local cleanup without masking the parent main task failure", corev1.ConditionTrue, "Succeeded", 11},
 		{"PIPELINES-45-TC06", "child-main-finally", "runs child-local cleanup without masking the child main task failure", corev1.ConditionFalse, "Failed", 7},
 	} {
-		Describe(tc.id, func() {
-			It(tc.description, SpecTimeout(12*time.Minute), func(ctx SpecContext) {
+		Describe("Scenario: "+tc.fixture, func() {
+			It(tc.description+": "+tc.id, SpecTimeout(12*time.Minute), func(ctx SpecContext) {
 				parent := runNestedPipeline(ctx, "testdata/pipelines-in-pipelines/negative/"+tc.fixture+".yaml")
 				expectNestedState(parent, corev1.ConditionFalse)
 				Expect(parent.Status.GetCondition(apis.ConditionSucceeded).Reason).To(Equal(v1.PipelineRunReasonFailed.String()))

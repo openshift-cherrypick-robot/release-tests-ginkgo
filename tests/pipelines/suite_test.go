@@ -16,6 +16,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2" //nolint:revive,staticcheck // dot import is idiomatic for Ginkgo
 	. "github.com/onsi/gomega"    //nolint:revive,staticcheck // dot import is idiomatic for Gomega
+	pipelineconfig "github.com/tektoncd/pipeline/pkg/apis/config"
 
 	"github.com/openshift-pipelines/release-tests-ginkgo/pkg/clients"
 	"github.com/openshift-pipelines/release-tests-ginkgo/pkg/config"
@@ -106,8 +107,8 @@ func requireNestedPipelineFeature(ctx context.Context) {
 		By("Restore the original Pipeline feature configuration")
 		setNestedFlags(cleanupCtx, original, flags.Data)
 	}, NodeTimeout(5*time.Minute))
-	setNestedFlags(ctx, map[string]interface{}{"enable-api-fields": "alpha", "disable-inline-spec": "false"},
-		map[string]string{"enable-api-fields": "alpha", "disable-inline-spec": "false"})
+	setNestedFlags(ctx, map[string]interface{}{"enable-api-fields": "alpha", "disable-inline-spec": pipelineconfig.DefaultDisableInlineSpec},
+		map[string]string{"enable-api-fields": "alpha", "disable-inline-spec": pipelineconfig.DefaultDisableInlineSpec})
 }
 
 func setNestedFlags(ctx context.Context, fields map[string]interface{}, expected map[string]string) {
