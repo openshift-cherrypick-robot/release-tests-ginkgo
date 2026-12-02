@@ -185,20 +185,24 @@ Prerequisites beyond the standard suite setup:
   resourceVersion, and spec to remain unchanged. The leaf image is pinned by
   digest. No external catalogs, Git branches, or shared source Pipelines are used.
 
-Run from the repository root using the module-matched Ginkgo version:
+Run from the repository root using the module-matched Ginkgo version.
+Allow four hours on a slow cluster: the 16 serial specs have 12-minute
+limits (192 minutes total), and the suite also needs time for setup and
+cleanup, including resolver policy restoration.
 
 ```bash
 export KUBECONFIG=/path/to/kubeconfig
 go run github.com/onsi/ginkgo/v2/ginkgo run \
-  --label-filter=pipelines-in-pipelines --timeout=60m \
+  --label-filter=pipelines-in-pipelines --timeout=4h \
   --junit-report=pipelines-in-pipelines.xml ./tests/pipelines/ -- \
   --context=my-context
 ```
 
 Omit `--context` when the kubeconfig has the intended current context. The original tests use
 the existing per-scenario namespace lifecycle: successful namespaces are removed;
-failed namespaces are retained for diagnosis. Completion is observed through API
-watches, not fixed sleeps.
+failed namespaces are retained for diagnosis. If a PipelineRun watch closes or
+its resource version expires, the test relists and resumes within the original
+deadline. Deletion and other API errors still fail the wait.
 
 Set `TEKTON_PIPELINES_NAMESPACE` if the operator manages Pipelines in a namespace
 other than `openshift-pipelines`.

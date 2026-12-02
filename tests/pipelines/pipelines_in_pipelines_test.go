@@ -35,7 +35,7 @@ func runNestedPipeline(ctx context.Context, fixture string) *v1.PipelineRun {
 	defer stream.Stop()
 	By(fmt.Sprintf("Create %s in namespace %s and wait for pip-parent", fixture, lastNamespace))
 	oc.Create(fixture, lastNamespace)
-	run, err := pipelines.ReadNestedWatch(ctx, stream.ResultChan(), "pip-parent")
+	run, err := pipelines.WaitNestedPipelineRun(ctx, sharedClients.PipelineRunClient, stream, "pip-parent")
 	Expect(err).NotTo(HaveOccurred())
 	By(fmt.Sprintf("PipelineRun %s completed: %+v", run.Name, run.Status.Conditions))
 	return run

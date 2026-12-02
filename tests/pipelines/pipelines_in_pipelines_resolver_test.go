@@ -130,7 +130,7 @@ func submitNestedResolverRun(ctx context.Context, namespace, name string, source
 		},
 	}, metav1.CreateOptions{})
 	Expect(err).NotTo(HaveOccurred())
-	run, err := pipelines.ReadNestedWatch(bounded, stream.ResultChan(), name)
+	run, err := pipelines.WaitNestedPipelineRun(bounded, client, stream, name)
 	Expect(err).NotTo(HaveOccurred())
 	return run
 }
