@@ -37,11 +37,11 @@ func ensureScanned() {
 		})
 
 		podName := tlsscanner.RunScannerJob(sharedClients, config.TargetNamespace)
-		// Read the node kernel flag from the scanner pod. The suite often runs
-		// off-cluster, so the test process's own fips_enabled is not the cluster's.
-		requireMLKEM = !tlsscanner.NodeFIPSEnabled(podName)
+		// Same detection as the operator: FIPS_ENABLED, then this pod's
+		// /proc/sys/crypto/fips_enabled. No kubeconfig and no oc exec.
+		requireMLKEM = !tlsscanner.FIPSEnabled()
 		if !requireMLKEM {
-			log.Printf("FIPS node — component checks will not require X25519MLKEM768")
+			log.Printf("FIPS mode — component checks will not require X25519MLKEM768")
 		}
 
 		var resultsPath string

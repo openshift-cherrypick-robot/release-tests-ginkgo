@@ -1,43 +1,38 @@
 package tlsscanner
 
 import (
-	"fmt"
-	"log"
+	"os"
 	"strings"
-
-	. "github.com/onsi/gomega"
-
-	"github.com/openshift-pipelines/release-tests-ginkgo/pkg/cmd"
 )
 
-// NodeFIPSEnabled reports whether the cluster node running the scanner pod
-// booted in FIPS mode. The test process itself is not consulted: a laptop
-// running the suite against a remote cluster does not share that kernel.
-//
-// /proc/sys/crypto/fips_enabled is the kernel flag (1 = FIPS). Hosted clusters
-// do not copy this into install-config or a node label, so the running node is
-// the source of truth. X25519MLKEM768 is not FIPS-approved and the operator
-// removes it on these nodes.
-func NodeFIPSEnabled(podName string) bool {
-	res := cmd.MustSucceed(
-		"oc", "exec", "-n", ScannerNamespace, podName, "--",
-		"/bin/sh", "-c", "cat /proc/sys/crypto/fips_enabled",
-	)
-	enabled, err := parseFIPSEnabled(res.Stdout())
-	Expect(err).NotTo(HaveOccurred(),
-		"scanner pod %q returned an unreadable fips_enabled value %q", podName, res.Stdout())
-	log.Printf("Cluster node FIPS mode from pod %q: fips_enabled=%t", podName, enabled)
-	return enabled
-}
+// fipsEnabledPath is the kernel file that reports FIPS mode.
+// Overridable in tests.
+var fipsEnabledPath = "/proc/sys/crypto/fips_enabled"
 
-// parseFIPSEnabled interprets the contents of /proc/sys/crypto/fips_enabled.
-func parseFIPSEnabled(output string) (bool, error) {
-	switch strings.TrimSpace(output) {
-	case "1":
-		return true, nil
-	case "0":
-		return false, nil
-	default:
-		return false, fmt.Errorf("unexpected fips_enabled contents %q", strings.TrimSpace(output))
+// lookupEnv is os.LookupEnv, overridable in tests.
+var lookupEnv = os.LookupEnv
+
+// FIPSEnabled reports whether this process is running on a FIPS node.
+// Detection matches the OpenShift Pipelines operator console plugin:
+//
+//  1. FIPS_ENABLED, when set (1/true/yes or 0/false/no)
+//  2. /proc/sys/crypto/fips_enabled ("1" on, "0" off)
+//
+// Unknown status is treated as FIPS. The suite runs in a pod and may not
+// have a kubeconfig, so this does not call oc or read another pod.
+func FIPSEnabled() bool {
+	if v, ok := lookupEnv("FIPS_ENABLED"); ok {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "yes":
+			return true
+		case "0", "false", "no":
+			return false
+		}
+		return true
 	}
+	data, err := os.ReadFile(fipsEnabledPath)
+	if err != nil {
+		return true
+	}
+	return strings.TrimSpace(string(data)) != "0"
 }
