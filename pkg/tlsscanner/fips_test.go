@@ -1,33 +1,78 @@
 package tlsscanner
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
-func TestParseFIPSEnabled(t *testing.T) {
-	t.Parallel()
+func TestFIPSEnabled(t *testing.T) {
+	origPath := fipsEnabledPath
+	origLookup := lookupEnv
+	t.Cleanup(func() {
+		fipsEnabledPath = origPath
+		lookupEnv = origLookup
+	})
 
-	cases := []struct {
-		in      string
-		enabled bool
-		ok      bool
-	}{
-		{in: "1", enabled: true, ok: true},
-		{in: "1\n", enabled: true, ok: true},
-		{in: " 0\n", enabled: false, ok: true},
-		{in: "0", enabled: false, ok: true},
-		{in: "", ok: false},
-		{in: "true", ok: false},
-		{in: "2", ok: false},
+	writeProc := func(t *testing.T, contents string) {
+		t.Helper()
+		dir := t.TempDir()
+		path := filepath.Join(dir, "fips_enabled")
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fipsEnabledPath = path
 	}
-	for _, tc := range cases {
-		got, err := parseFIPSEnabled(tc.in)
-		if tc.ok && err != nil {
-			t.Errorf("parseFIPSEnabled(%q) error = %v", tc.in, err)
+
+	t.Run("env overrides proc", func(t *testing.T) {
+		writeProc(t, "0")
+		lookupEnv = func(key string) (string, bool) {
+			if key == "FIPS_ENABLED" {
+				return "1", true
+			}
+			return "", false
 		}
-		if !tc.ok && err == nil {
-			t.Errorf("parseFIPSEnabled(%q) expected error", tc.in)
+		if !FIPSEnabled() {
+			t.Fatal("FIPS_ENABLED=1 should win over proc 0")
 		}
-		if got != tc.enabled {
-			t.Errorf("parseFIPSEnabled(%q) = %v, want %v", tc.in, got, tc.enabled)
+	})
+
+	t.Run("env false", func(t *testing.T) {
+		writeProc(t, "1")
+		lookupEnv = func(string) (string, bool) { return "false", true }
+		if FIPSEnabled() {
+			t.Fatal("FIPS_ENABLED=false should be off")
 		}
-	}
+	})
+
+	t.Run("unparseable env is FIPS", func(t *testing.T) {
+		lookupEnv = func(string) (string, bool) { return "maybe", true }
+		if !FIPSEnabled() {
+			t.Fatal("unparseable FIPS_ENABLED should be treated as FIPS")
+		}
+	})
+
+	t.Run("proc 0", func(t *testing.T) {
+		lookupEnv = func(string) (string, bool) { return "", false }
+		writeProc(t, "0\n")
+		if FIPSEnabled() {
+			t.Fatal("proc 0 should be off")
+		}
+	})
+
+	t.Run("proc 1", func(t *testing.T) {
+		lookupEnv = func(string) (string, bool) { return "", false }
+		writeProc(t, "1\n")
+		if !FIPSEnabled() {
+			t.Fatal("proc 1 should be on")
+		}
+	})
+
+	t.Run("missing proc is FIPS", func(t *testing.T) {
+		lookupEnv = func(string) (string, bool) { return "", false }
+		fipsEnabledPath = filepath.Join(t.TempDir(), "missing")
+		if !FIPSEnabled() {
+			t.Fatal("missing proc file should be treated as FIPS")
+		}
+	})
 }
