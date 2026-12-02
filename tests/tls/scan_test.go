@@ -14,9 +14,10 @@ import (
 // scanResults holds the parsed output from the tls-scanner Job.
 // Populated once by scanOnce and shared across all It blocks.
 var (
-	scanResults *tlsscanner.ScanResults
-	scanOnce    sync.Once
-	scanErr     error
+	scanResults  *tlsscanner.ScanResults
+	scanOnce     sync.Once
+	scanErr      error
+	requireMLKEM = true
 )
 
 // ensureScanned runs the tls-scanner Job exactly once per test process.
@@ -36,6 +37,12 @@ func ensureScanned() {
 		})
 
 		podName := tlsscanner.RunScannerJob(sharedClients, config.TargetNamespace)
+		// Read the node kernel flag from the scanner pod. The suite often runs
+		// off-cluster, so the test process's own fips_enabled is not the cluster's.
+		requireMLKEM = !tlsscanner.NodeFIPSEnabled(podName)
+		if !requireMLKEM {
+			log.Printf("FIPS node — component checks will not require X25519MLKEM768")
+		}
 
 		var resultsPath string
 		resultsPath, scanErr = config.TempFile("tls-results.json")
@@ -82,27 +89,27 @@ var _ = Describe("SRVKP-11926: TLS scanner PQC compliance — all Pipelines comp
 
 		It("SRVKP-11926-TC02: tekton-pipelines-webhook port 8443 is fully PQC compliant: PIPELINES-40-TC02",
 			Label("webhook"), func() {
-				tlsscanner.AssertComponentPQCCompliant(scanResults, config.PipelineWebhookName)
+				tlsscanner.AssertComponentPQCCompliant(scanResults, config.PipelineWebhookName, requireMLKEM)
 			})
 
 		It("SRVKP-11926-TC03: tekton-triggers-webhook port 8443 is fully PQC compliant: PIPELINES-40-TC03",
 			Label("webhook"), func() {
-				tlsscanner.AssertComponentPQCCompliant(scanResults, config.TriggerWebhookName)
+				tlsscanner.AssertComponentPQCCompliant(scanResults, config.TriggerWebhookName, requireMLKEM)
 			})
 
 		It("SRVKP-11926-TC04: tekton-triggers-core-interceptors port 8443 is fully PQC compliant: PIPELINES-40-TC04",
 			Label("webhook"), func() {
-				tlsscanner.AssertComponentPQCCompliant(scanResults, config.TriggersInterceptorsName)
+				tlsscanner.AssertComponentPQCCompliant(scanResults, config.TriggersInterceptorsName, requireMLKEM)
 			})
 
 		It("SRVKP-11926-TC05: pipelines-as-code-webhook port 8443 is fully PQC compliant: PIPELINES-40-TC05",
 			Label("webhook"), func() {
-				tlsscanner.AssertComponentPQCCompliant(scanResults, config.PacWebhookName)
+				tlsscanner.AssertComponentPQCCompliant(scanResults, config.PacWebhookName, requireMLKEM)
 			})
 
 		It("SRVKP-11926-TC06: tekton-operator-proxy-webhook port 8443 is fully PQC compliant: PIPELINES-40-TC06",
 			Label("webhook"), func() {
-				tlsscanner.AssertComponentPQCCompliant(scanResults, config.OperatorProxyWebhookName)
+				tlsscanner.AssertComponentPQCCompliant(scanResults, config.OperatorProxyWebhookName, requireMLKEM)
 			})
 
 		// TC07: tekton-results-api does not declare container ports in its pod spec,
@@ -111,14 +118,14 @@ var _ = Describe("SRVKP-11926: TLS scanner PQC compliance — all Pipelines comp
 		// find a TLS port, full PQC assertions are applied.
 		It("SRVKP-11926-TC07: tekton-results-api is fully PQC compliant: PIPELINES-40-TC07",
 			Label("results"), func() {
-				tlsscanner.AssertComponentPQCCompliantOrNoPort(scanResults, config.ResultsAPIName)
+				tlsscanner.AssertComponentPQCCompliantOrNoPort(scanResults, config.ResultsAPIName, requireMLKEM)
 			})
 
 		// ── Non-Go TLS components ─────────────────────────────────────────────
 
 		It("SRVKP-11926-TC08: pipelines-console-plugin (nginx) port 8443 is fully PQC compliant: PIPELINES-40-TC08",
 			Label("nginx"), func() {
-				tlsscanner.AssertComponentPQCCompliant(scanResults, config.ConsolePluginDeployment)
+				tlsscanner.AssertComponentPQCCompliant(scanResults, config.ConsolePluginDeployment, requireMLKEM)
 			})
 
 		// TC09: tkn-cli-serve (Apache httpd) uses OpenShift edge TLS termination.
