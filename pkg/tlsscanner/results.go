@@ -102,14 +102,17 @@ func AssertClusterTLSSecurityConfig(results *ScanResults, acceptableProfiles ...
 
 // AssertComponentPQCCompliant finds the scan result for the given deployment
 // name (matched by pod-name prefix), locates its TLS-serving port (status=OK),
-// and asserts all five PQC compliance dimensions:
+// and asserts PQC compliance:
 //
 //  1. TLS 1.3 offered
-//  2. ML-KEM (X25519MLKEM768) supported
+//  2. ML-KEM (X25519MLKEM768) supported, unless requireMLKEM is false
 //  3. API server version compliance (honors cluster min TLS version)
 //  4. API server cipher compliance (honors cluster cipher suite)
 //  5. Not TLS 1.2 only (no TLS 1.2 downgrade)
-func AssertComponentPQCCompliant(results *ScanResults, deploymentName string) {
+//
+// requireMLKEM is false on FIPS nodes. X25519MLKEM768 is not FIPS-approved,
+// and the scanner has no FIPS mode: it still reports mlkem_supported=false.
+func AssertComponentPQCCompliant(results *ScanResults, deploymentName string, requireMLKEM bool) {
 	ip, err := findIPResultByPodPrefix(results, deploymentName)
 	Expect(err).NotTo(HaveOccurred(),
 		"component %q not found in scan results — check scanner RBAC and namespace filter", deploymentName)
@@ -124,9 +127,7 @@ func AssertComponentPQCCompliant(results *ScanResults, deploymentName string) {
 	Expect(port.TLS13Supported).To(BeTrue(),
 		"%s: TLS 1.3 not offered — tls13_supported=false", prefix)
 
-	Expect(port.MLKemSupported).To(BeTrue(),
-		"%s: ML-KEM not supported — mlkem_supported=false\nnotes: %s",
-		prefix, port.TLSReadiness.Notes)
+	expectMLKEM(port, prefix, requireMLKEM)
 
 	Expect(port.APIServerCompliance).NotTo(BeNil(),
 		"%s: api_server_tls_config_compliance block missing from scan result", prefix)
@@ -165,7 +166,7 @@ func AssertComponentEdgeTerminated(results *ScanResults, deploymentName string) 
 // scanner reports NO_PORTS, the test is skipped with an informational message.
 // Use this for components whose pods don't declare container ports in their spec
 // (like tekton-results-api) but that are known to serve TLS.
-func AssertComponentPQCCompliantOrNoPort(results *ScanResults, deploymentName string) {
+func AssertComponentPQCCompliantOrNoPort(results *ScanResults, deploymentName string, requireMLKEM bool) {
 	ip, err := findIPResultByPodPrefix(results, deploymentName)
 	Expect(err).NotTo(HaveOccurred(),
 		"component %q not found in scan results", deploymentName)
@@ -186,9 +187,7 @@ func AssertComponentPQCCompliantOrNoPort(results *ScanResults, deploymentName st
 
 	Expect(port.TLS13Supported).To(BeTrue(),
 		"%s: TLS 1.3 not offered — tls13_supported=false", prefix)
-	Expect(port.MLKemSupported).To(BeTrue(),
-		"%s: ML-KEM not supported — mlkem_supported=false\nnotes: %s",
-		prefix, port.TLSReadiness.Notes)
+	expectMLKEM(port, prefix, requireMLKEM)
 	Expect(port.APIServerCompliance).NotTo(BeNil(),
 		"%s: api_server_tls_config_compliance block missing", prefix)
 	Expect(port.APIServerCompliance.Version).To(BeTrue(),
@@ -197,6 +196,20 @@ func AssertComponentPQCCompliantOrNoPort(results *ScanResults, deploymentName st
 		"%s: does not honor cluster cipher suite", prefix)
 	Expect(port.TLSReadiness.TLS12Only).To(BeFalse(),
 		"%s: serves TLS 1.2 only — not compliant with Modern profile", prefix)
+}
+
+// expectMLKEM requires X25519MLKEM768 when requireMLKEM is set. On a FIPS node
+// the scanner still reports mlkem_supported=false; that result is logged and
+// is not a failure. TLS 1.3, profile version, and cipher checks still apply.
+func expectMLKEM(port *PortResult, prefix string, requireMLKEM bool) {
+	if requireMLKEM {
+		Expect(port.MLKemSupported).To(BeTrue(),
+			"%s: ML-KEM not supported — mlkem_supported=false\nnotes: %s",
+			prefix, port.TLSReadiness.Notes)
+		return
+	}
+	log.Printf("%s: FIPS node — not requiring ML-KEM (mlkem_supported=%v)\nnotes: %s",
+		prefix, port.MLKemSupported, port.TLSReadiness.Notes)
 }
 
 // ── lookup helpers ────────────────────────────────────────────────────────────
