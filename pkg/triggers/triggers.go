@@ -243,6 +243,7 @@ func GetRoute(elname, namespace string) string {
 
 	// event listener is using TLS
 	if serverCert != "" {
+		cmd.MustSucceed("mkdir", "-p", resource.Path("testdata/triggers/certs")).Stdout()
 		file, err := os.Create(resource.Path("testdata/triggers/certs/server.crt"))
 		Expect(err).NotTo(HaveOccurred(), "failed to create server.crt file")
 		//nolint:errcheck
