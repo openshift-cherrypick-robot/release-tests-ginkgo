@@ -76,3 +76,45 @@ func TestFIPSEnabled(t *testing.T) {
 		}
 	})
 }
+
+func TestScannerPodFIPS(t *testing.T) {
+	orig := readPodFIPS
+	t.Cleanup(func() { readPodFIPS = orig })
+
+	t.Run("pod reports 1", func(t *testing.T) {
+		readPodFIPS = func(namespace, pod, container string) (string, error) {
+			if namespace != ScannerNamespace || pod != "scanner-pod" || container != scannerContainerName {
+				t.Fatalf("unexpected exec target %s/%s %s", namespace, pod, container)
+			}
+			return "1\n", nil
+		}
+		enabled, ok := ScannerPodFIPS("scanner-pod")
+		if !ok || !enabled {
+			t.Fatalf("got enabled=%v ok=%v", enabled, ok)
+		}
+	})
+
+	t.Run("pod reports 0", func(t *testing.T) {
+		readPodFIPS = func(string, string, string) (string, error) { return "0\n", nil }
+		enabled, ok := ScannerPodFIPS("scanner-pod")
+		if !ok || enabled {
+			t.Fatalf("got enabled=%v ok=%v", enabled, ok)
+		}
+	})
+
+	t.Run("exec failure", func(t *testing.T) {
+		readPodFIPS = func(string, string, string) (string, error) { return "", os.ErrPermission }
+		enabled, ok := ScannerPodFIPS("scanner-pod")
+		if ok || enabled {
+			t.Fatalf("got enabled=%v ok=%v", enabled, ok)
+		}
+	})
+
+	t.Run("unparseable output", func(t *testing.T) {
+		readPodFIPS = func(string, string, string) (string, error) { return "maybe\n", nil }
+		enabled, ok := ScannerPodFIPS("scanner-pod")
+		if ok || enabled {
+			t.Fatalf("got enabled=%v ok=%v", enabled, ok)
+		}
+	})
+}
