@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/openshift-pipelines/release-tests-ginkgo/pkg/cmd"
 )
@@ -16,14 +17,44 @@ var fipsEnabledPath = "/proc/sys/crypto/fips_enabled"
 // lookupEnv is os.LookupEnv, overridable in tests.
 var lookupEnv = os.LookupEnv
 
+// fipsExecTimeout is the client-side limit for one oc exec of the FIPS file.
+// oc --request-timeout is shorter so a stalled stream returns oc's own error
+// before this deadline. The cmd helper's default timeout kills oc and leaves
+// ExitCode 0 with empty output, which must not be read as a successful cat.
+const fipsExecTimeout = 20 * time.Second
+
+// fipsReadAttempts is how many times to exec before giving up.
+const fipsReadAttempts = 3
+
+// fipsRetryDelay waits between failed exec attempts. Overridable in tests.
+var fipsRetryDelay = 2 * time.Second
+
 // readPodFIPS reads fipsEnabledPath from a container. Overridable in tests.
 var readPodFIPS = func(namespace, pod, container string) (string, error) {
-	result := cmd.Run("oc", "exec", "-n", namespace, pod, "-c", container, "--",
+	start := time.Now()
+	result := cmd.RunIncreasedTimeout(fipsExecTimeout,
+		"oc", "--request-timeout=15s", "exec", "-n", namespace, pod, "-c", container, "--",
 		"/bin/sh", "-c", "cat "+fipsEnabledPath)
-	if result.ExitCode != 0 {
-		return "", fmt.Errorf("oc exec %s/%s: %s", namespace, pod, strings.TrimSpace(result.Stderr()))
+	return interpretFIPSExec(namespace, pod, result.ExitCode, result.Timeout,
+		result.Stdout(), result.Stderr(), time.Since(start))
+}
+
+// interpretFIPSExec turns one oc exec result into the file contents.
+// A timeout is an error even when the exit code is still 0.
+func interpretFIPSExec(namespace, pod string, exitCode int, timedOut bool, stdout, stderr string, elapsed time.Duration) (string, error) {
+	stdout = strings.TrimSpace(stdout)
+	stderr = strings.TrimSpace(stderr)
+	log.Printf("oc exec %s/%s fips: exit=%d timeout=%v elapsed=%s stdout=%q stderr=%q",
+		namespace, pod, exitCode, timedOut, elapsed.Round(time.Millisecond), stdout, stderr)
+	if timedOut {
+		return "", fmt.Errorf("oc exec %s/%s timed out after %s: stdout=%q stderr=%q",
+			namespace, pod, elapsed.Round(time.Millisecond), stdout, stderr)
 	}
-	return result.Stdout(), nil
+	if exitCode != 0 {
+		return "", fmt.Errorf("oc exec %s/%s exit %d: stdout=%q stderr=%q",
+			namespace, pod, exitCode, stdout, stderr)
+	}
+	return stdout, nil
 }
 
 // FIPSEnabled reports whether this process is running on a FIPS node.
@@ -56,20 +87,28 @@ func FIPSEnabled() bool {
 // That pod runs on the cluster under test. ok is false when the file cannot
 // be read or its contents are neither 0 nor 1.
 func ScannerPodFIPS(podName string) (enabled bool, ok bool) {
-	out, err := readPodFIPS(ScannerNamespace, podName, scannerContainerName)
-	if err != nil {
-		log.Printf("could not read FIPS from scanner pod %s: %v", podName, err)
-		return false, false
+	var lastErr error
+	for attempt := 1; attempt <= fipsReadAttempts; attempt++ {
+		out, err := readPodFIPS(ScannerNamespace, podName, scannerContainerName)
+		if err == nil {
+			switch strings.TrimSpace(out) {
+			case "1":
+				log.Printf("scanner pod %s fips_enabled=1", podName)
+				return true, true
+			case "0":
+				log.Printf("scanner pod %s fips_enabled=0", podName)
+				return false, true
+			default:
+				err = fmt.Errorf("fips_enabled=%q is not 0 or 1", strings.TrimSpace(out))
+			}
+		}
+		lastErr = err
+		log.Printf("scanner pod %s FIPS read attempt %d/%d failed: %v",
+			podName, attempt, fipsReadAttempts, err)
+		if attempt < fipsReadAttempts {
+			time.Sleep(fipsRetryDelay)
+		}
 	}
-	switch strings.TrimSpace(out) {
-	case "1":
-		log.Printf("scanner pod %s fips_enabled=1", podName)
-		return true, true
-	case "0":
-		log.Printf("scanner pod %s fips_enabled=0", podName)
-		return false, true
-	default:
-		log.Printf("scanner pod %s fips_enabled=%q is not 0 or 1", podName, strings.TrimSpace(out))
-		return false, false
-	}
+	log.Printf("could not read FIPS from scanner pod %s: %v", podName, lastErr)
+	return false, false
 }
