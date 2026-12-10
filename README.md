@@ -139,9 +139,8 @@ ginkgo run --label-filter='!install && !upgrade && !uninstall' --timeout=60m ./t
 
 ### Pipelines in Pipelines backend coverage
 
-The `pipelines-in-pipelines` label selects six execution scenarios
-(`PIPELINES-44`), six failure scenarios (`PIPELINES-45`), and four cluster
-resolver policy scenarios (`PIPELINES-47`):
+The `pipelines-in-pipelines` label selects six execution scenarios, six failure
+scenarios, and four cluster resolver policy scenarios (`PIPELINES-46`):
 
 | Coverage | Observable behavior |
 |----------|---------------------|
@@ -316,7 +315,7 @@ LABEL_FILTER='triggers && sanity' ./scripts/run-tests.sh
 
 ## Test Case ID Mapping
 
-All tests are mapped to PIPELINES test case IDs for Polarion integration. See `tc_spec_map.json` for the complete mapping of all 45 test cases to their corresponding test files.
+All tests are mapped to PIPELINES test case IDs for Polarion integration. See `tc_spec_map.json` for the complete mapping of all 46 test cases to their corresponding test files.
 
 ### Assigning TC IDs to New Tests
 
