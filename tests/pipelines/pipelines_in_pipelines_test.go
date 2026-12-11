@@ -130,7 +130,7 @@ var _ = Describe("Pipelines-in-Pipelines execution and parent-child behavior: PI
 				{inline, "inline-value"},
 				{grandchild, "inline-value"},
 			} {
-				Expect(tc.run.Spec.Params).To(Equal([]v1.Param{{Name: "message", Value: *v1.NewStructuredValues(tc.message)}}))
+				Expect(tc.run.Spec.Params).To(Equal(v1.Params{{Name: "message", Value: *v1.NewStructuredValues(tc.message)}}))
 			}
 			for _, tc := range []struct {
 				run     *v1.PipelineRun
